@@ -1,0 +1,355 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Agent {
+  id           String   @id @default(cuid())
+  hostname     String
+  ipAddress    String
+  os           String
+  status       String   @default("online")
+  lastSeen     DateTime @default(now())
+  version      String   @default("2.4.1")
+  installedAt  DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  logs         Log[]
+}
+
+model Log {
+  id          String   @id @default(cuid())
+  agentId     String?
+  agent       Agent?   @relation(fields: [agentId], references: [id])
+  source      String
+  severity    String
+  message     String
+  srcIp       String?
+  dstIp       String?
+  dstPort     Int?
+  protocol    String?
+  raw         String?
+  timestamp   DateTime @default(now())
+  createdAt   DateTime @default(now())
+  @@index([severity])
+  @@index([source])
+  @@index([timestamp])
+}
+
+model Alert {
+  id           String        @id @default(cuid())
+  title        String
+  description  String
+  severity     String
+  status       String        @default("new")
+  mitreTactic  String?
+  mitreTechnique String?
+  source       String
+  srcIp        String?
+  dstIp        String?
+  agentId      String?
+  logId        String?
+  triggeredBy  String        @default("rule")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  actions      AutoAction[]
+}
+
+model Investigation {
+  id           String   @id @default(cuid())
+  alertId      String
+  title        String
+  status       String   @default("open")
+  severity     String
+  assignee     String?
+  summary      String?
+  malicious    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model IntelligenceConfig {
+  id                   String   @id @default(cuid())
+  heartbeatInterval    Int      @default(5)
+  offlineThreshold     Int      @default(15)
+  autoTriageEnabled    Boolean  @default(true)
+  aiActionsEnabled     Boolean  @default(true)
+  correlationWindow    Int      @default(10)
+  logRetentionDays     Int      @default(90)
+  alertRetentionDays   Int      @default(365)
+  minSeverityForAuto   String   @default("high")
+  updatedAt            DateTime @updatedAt
+}
+
+model ThreatIntelFeed {
+  id          String   @id @default(cuid())
+  feedId      String   @unique
+  enabled     Boolean  @default(true)
+  apiKey      String?
+  lastUsedAt  DateTime?
+  hits        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AutoActionRule {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  enabled       Boolean  @default(true)
+  trigger       String
+  condition     String
+  action        String
+  cooldownMin   Int      @default(30)
+  lastFiredAt   DateTime?
+  triggerCount  Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  actions       AutoAction[]
+}
+
+model AutoAction {
+  id           String   @id @default(cuid())
+  ruleId       String?
+  rule         AutoActionRule? @relation(fields: [ruleId], references: [id])
+  alertId      String?
+  alert        Alert?   @relation(fields: [alertId], references: [id])
+  action       String
+  target       String
+  status       String   @default("success")
+  details      String?
+  initiatedBy  String   @default("ai")
+  createdAt    DateTime @default(now())
+  @@index([action])
+  @@index([createdAt])
+}
+
+model DataConnector {
+  id           String   @id @default(cuid())
+  name         String
+  type         String
+  vendor       String
+  status       String   @default("active")
+  eventsPerSec Float    @default(0)
+  lastEvent    DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ComplianceControl {
+  id           String   @id @default(cuid())
+  framework    String
+  controlId    String
+  title        String
+  description  String
+  status       String   @default("compliant")
+  category     String
+  lastChecked  DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AIProvider {
+  id           String   @id @default(cuid())
+  provider     String
+  label        String
+  apiKey       String
+  baseUrl      String?
+  model        String
+  enabled      Boolean  @default(true)
+  isDefault    Boolean  @default(false)
+  lastUsedAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Domain {
+  id           String   @id @default(cuid())
+  hostname     String   @unique
+  type         String   @default("domain")
+  status       String   @default("monitored")
+  source       String   @default("manual")
+  reason       String?
+  blockedAt    DateTime?
+  hits         Int      @default(0)
+  aiSummary    String?
+  country      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AnalystVerdict {
+  id              String   @id @default(cuid())
+  alertId         String?
+  investigationId String?
+  verdict         String
+  confidence      Int
+  summary         String
+  rationale       String
+  recommendedActions String
+  keyFindings     String
+  provider        String
+  model           String
+  createdAt       DateTime @default(now())
+}
+
+model LogSource {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  sourceType   String
+  endpoint     String?
+  sharedSecret String?
+  enabled      Boolean  @default(true)
+  eventsIngested Int    @default(0)
+  lastEvent    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MonitoredTarget {
+  id           String   @id @default(cuid())
+  hostname     String   @unique
+  kind         String
+  label        String?
+  notes        String?
+  lastStatus   String   @default("unknown")
+  lastCheckAt  DateTime?
+  lastResult   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Project {
+  id           String   @id @default(cuid())
+  name         String
+  domain       String   @unique
+  apiKey       String   @unique @default(cuid())
+  projectId    String   @unique @default(cuid())
+  status       String   @default("pending")
+  firewallEnabled     Boolean @default(true)
+  botProtectionEnabled Boolean @default(false)
+  lastEventAt  DateTime?
+  heartbeatIntervalMin  Int @default(5)
+  offlineThresholdMin   Int @default(15)
+  aiAutoActionsEnabled  Boolean @default(true)
+  minSeverityForAuto   String @default("high")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  events       SiteEvent[]
+  siteProfile  SiteProfile?
+}
+
+model SiteEvent {
+  id           String   @id @default(cuid())
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id])
+  method       String
+  path         String
+  host         String
+  ip           String
+  userAgent    String?
+  ja3          String?
+  ja4          String?
+  asn          String?
+  countryCode  String?
+  action       String   @default("logged")
+  rule         String?
+  inputSnippet String?
+  fileHash     String?
+  fileName     String?
+  fileVerdict  String?
+  sessionId    String?
+  responseTime Int?
+  statusCode   Int?
+  timestamp    DateTime @default(now())
+  @@index([projectId, timestamp])
+  @@index([projectId, action])
+  @@index([projectId, ip])
+}
+
+model TelegramConfig {
+  id           String   @id @default(cuid())
+  botToken     String
+  chatId       String
+  enabled      Boolean  @default(true)
+  notifyOnBlock       Boolean @default(true)
+  notifyOnMalware     Boolean @default(true)
+  notifyOnHighSeverity Boolean @default(true)
+  requireApprovalForBlock Boolean @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SessionRevocation {
+  id           String   @id @default(cuid())
+  projectId    String
+  sessionId    String
+  reason       String
+  revokedAt    DateTime @default(now())
+  expiresAt    DateTime @default(now())
+  @@index([projectId, sessionId])
+}
+
+model CustomRule {
+  id           String   @id @default(cuid())
+  projectId    String?
+  name         String
+  description  String
+  enabled      Boolean  @default(true)
+  condition    String
+  action       String
+  priority     Int      @default(100)
+  hits         Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AILogAnalysis {
+  id           String   @id @default(cuid())
+  projectId    String
+  windowStart  DateTime
+  windowEnd    DateTime
+  eventCount   Int
+  aiSummary    String
+  threatLevel  String   @default("normal")
+  blockRecs    String   @default("[]")
+  eventsJson   String   @default("[]")
+  analyzedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  @@index([projectId, analyzedAt])
+}
+
+model SiteProfile {
+  id           String   @id @default(cuid())
+  projectId    String   @unique
+  project      Project  @relation(fields: [projectId], references: [id])
+  title        String?
+  metaDescription String?
+  crawledPages Int      @default(0)
+  isSpa        Boolean  @default(false)
+  aiSummary    String?
+  aiRiskScore  Int      @default(0)
+  knownRoutes  String   @default("[]")
+  hasLoginForm Boolean  @default(false)
+  hasAdminPanel Boolean @default(false)
+  hasUploadForm Boolean @default(false)
+  hasSearchForm Boolean @default(false)
+  hasCommentForm Boolean @default(false)
+  loginPaths   String   @default("[]")
+  adminPaths   String   @default("[]")
+  uploadPaths  String   @default("[]")
+  formsJson    String   @default("[]")
+  inputsJson   String   @default("[]")
+  linksJson    String   @default("[]")
+  scanDurationMs Int?
+  scannedAt    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
